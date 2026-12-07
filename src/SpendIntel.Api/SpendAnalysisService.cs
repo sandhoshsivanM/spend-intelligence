@@ -39,8 +39,9 @@ public sealed class SpendAnalysisService(PredictionEnginePool<ModelInput, ModelO
         }
         catch (Exception ex) when (IsMissingNativeLibrary(ex))
         {
-            // ML.NET's SSA forecaster needs Intel MKL, which ships for x64 only (the production host is x64).
-            return new ForecastResult(null, "Forecasting is unavailable on this machine: it needs the x64 build of the service.");
+            // ML.NET's SSA forecaster needs Intel MKL plus Intel OpenMP. The package provides both on
+            // Windows x64 (the production host); Linux x64 needs libiomp5 installed; ARM has neither.
+            return new ForecastResult(null, "Forecasting is unavailable on this machine: ML.NET's forecaster needs Windows x64, or Linux x64 with libiomp5 installed.");
         }
     }
 

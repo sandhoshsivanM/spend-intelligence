@@ -7,16 +7,21 @@ using SpendIntel.Core;
 namespace SpendIntel.Tests;
 
 /// <summary>
-/// ML.NET's SSA forecaster calls Intel MKL, which exists for x64 only. On an Apple Silicon
-/// or ARM machine these tests are reported as skipped (never silently passed); CI runs them on x64.
+/// ML.NET's SSA forecaster calls Intel MKL. The NuGet package ships MKL for x64 only, and
+/// bundles MKL's own dependency (Intel OpenMP, libiomp5) on Windows only. So the forecast runs
+/// out of the box on Windows x64, on Linux or macOS x64 once libiomp5 is installed, and not at
+/// all on ARM. Where it cannot run, these tests are reported as skipped, never silently passed.
+/// CI runs on Windows x64, the same platform as the hosted app.
 /// </summary>
 public sealed class X64FactAttribute : FactAttribute
 {
-    public static bool Supported => RuntimeInformation.ProcessArchitecture == Architecture.X64;
+    public static bool Supported { get; } =
+        RuntimeInformation.ProcessArchitecture == Architecture.X64 &&
+        (OperatingSystem.IsWindows() || NativeLibrary.TryLoad("libiomp5", out _));
 
     public X64FactAttribute()
     {
-        if (!Supported) Skip = $"SSA forecasting needs x64 (this process is {RuntimeInformation.ProcessArchitecture}).";
+        if (!Supported) Skip = $"SSA forecasting needs Intel MKL and OpenMP ({RuntimeInformation.RuntimeIdentifier} does not have them).";
     }
 }
 

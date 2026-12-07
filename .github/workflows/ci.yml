@@ -15,8 +15,12 @@ concurrency:
 
 jobs:
   build:
-    # x64 on purpose: ML.NET's SSA forecaster needs Intel MKL, so the forecasting tests only run here.
-    runs-on: ubuntu-latest
+    # Windows x64 on purpose: it is what the app is hosted on, and the only platform where the
+    # ML.NET package ships everything the SSA forecaster needs (Intel MKL and its OpenMP runtime).
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
@@ -85,5 +89,5 @@ jobs:
           test "${ok:-0}" = 1
           curl -fsS "$base/api/sample" -o sample.csv
           curl -fsS -X POST -H "Content-Type: text/csv" --data-binary @sample.csv "$base/api/analyse" -o analysis.json
-          # The live host is x64, so a forecast must be present.
+          # The live host is Windows x64, so a forecast must be present.
           python3 -c "import json; d=json.load(open('analysis.json')); assert d['forecast'] and len(d['anomalies']) >= 3, d.get('forecastNote')"

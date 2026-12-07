@@ -60,7 +60,7 @@ dotnet run --project src/SpendIntel.Api           # http://localhost:5080/?sampl
 dotnet test
 ```
 
-**Apple Silicon and other ARM machines:** ML.NET's SSA forecaster calls Intel MKL, which exists for x64 only. On ARM everything else works, the page says the forecast is unavailable, and the two forecasting tests are reported as skipped. CI and the hosted app run on x64.
+**Where the forecast runs:** ML.NET's SSA forecaster calls Intel MKL, which in turn needs Intel's OpenMP runtime. The NuGet package ships both for Windows x64 only. On Linux x64 it works once `libiomp5` is installed; on Apple Silicon and other ARM machines it cannot run. Where it cannot run, everything else still works, the page says the forecast is unavailable, and the forecasting tests are reported as skipped. CI and the hosted app run on Windows x64.
 
 ## API
 
