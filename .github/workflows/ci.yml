@@ -1,0 +1,89 @@
+name: build-test-deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # x64 on purpose: ML.NET's SSA forecaster needs Intel MKL, so the forecasting tests only run here.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build the web UI into the API's wwwroot
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      # Trains the model inside the test run and fails if it scores below the quality gate.
+      - name: Test (unit, API, model quality gate)
+        run: dotnet test -c Release --logger "console;verbosity=normal"
+
+      - name: Train the model that ships
+        run: dotnet run -c Release --project src/SpendIntel.Training -- src/SpendIntel.Api/model
+
+      - name: Publish
+        run: dotnet publish src/SpendIntel.Api -c Release -o publish
+
+      - name: Check the published app has its model and UI
+        run: test -f publish/model/model.zip && test -f publish/model/metrics.json && test -f publish/wwwroot/index.html
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: publish
+          retention-days: 7
+
+  deploy:
+    needs: build
+    # Only from main, and only once the repository has been told which web app to deploy to.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AZURE_WEBAPP_NAME != ''
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: publish
+
+      - uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: publish
+
+      - name: Smoke test the live site
+        env:
+          APP: ${{ vars.AZURE_WEBAPP_NAME }}
+        run: |
+          base="https://${APP}.azurewebsites.net"
+          for attempt in $(seq 1 20); do
+            if curl -fsS "$base/health"; then ok=1; break; fi
+            sleep 15
+          done
+          test "${ok:-0}" = 1
+          curl -fsS "$base/api/sample" -o sample.csv
+          curl -fsS -X POST -H "Content-Type: text/csv" --data-binary @sample.csv "$base/api/analyse" -o analysis.json
+          # The live host is x64, so a forecast must be present.
+          python3 -c "import json; d=json.load(open('analysis.json')); assert d['forecast'] and len(d['anomalies']) >= 3, d.get('forecastNote')"

@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SpendIntel.Api/SpendIntel.Api.csproj" />
+    <Project Path="src/SpendIntel.Core/SpendIntel.Core.csproj" />
+    <Project Path="src/SpendIntel.Training/SpendIntel.Training.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SpendIntel.Tests/SpendIntel.Tests.csproj" />
+  </Folder>
+</Solution>
